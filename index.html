@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0B0B0F">
+<title>WardrobeX — AI Style Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0B0F;
+    --bg2:#111116;
+    --panel:rgba(255,255,255,0.05);
+    --panel-hi:rgba(255,255,255,0.09);
+    --border:rgba(255,255,255,0.09);
+    --border-hi:rgba(255,255,255,0.16);
+    --text:#F5F5F7;
+    --text-dim:#8C8C96;
+    --text-dimmer:#5C5C66;
+    --blue:#5B8CFF;
+    --emerald:#2ED9A0;
+    --violet:#A576FF;
+    --amber:#FFB84F;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);height:100%;overscroll-behavior:none;}
+  body{
+    font-family:'Inter',sans-serif;
+    font-size:15px;
+    -webkit-font-smoothing:antialiased;
+    position:fixed; inset:0;
+    overflow:hidden;
+  }
+  h1,h2,h3,.display{font-family:'Space Grotesk',sans-serif;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.01ms !important; transition-duration:0.01ms !important;}
+  }
+
+  /* ---------- Ambient background ---------- */
+  #ambient{
+    position:fixed; inset:0; z-index:0; overflow:hidden; pointer-events:none;
+  }
+  .blob{
+    position:absolute; border-radius:50%; filter:blur(60px); opacity:0.35;
+    animation:drift 22s ease-in-out infinite;
+  }
+  .blob.b1{width:280px;height:280px; background:radial-gradient(circle,var(--blue),transparent 70%); top:-60px; left:-60px; animation-delay:0s;}
+  .blob.b2{width:320px;height:320px; background:radial-gradient(circle,var(--violet),transparent 70%); bottom:60px; right:-100px; animation-delay:-8s;}
+  .blob.b3{width:220px;height:220px; background:radial-gradient(circle,var(--emerald),transparent 70%); top:40%; left:20%; animation-delay:-14s;}
+  @keyframes drift{
+    0%,100%{transform:translate(0,0) scale(1);}
+    33%{transform:translate(20px,-30px) scale(1.1);}
+    66%{transform:translate(-15px,20px) scale(0.95);}
+  }
+  .grain{position:absolute; inset:0; opacity:0.03; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+
+  /* ---------- App shell ---------- */
+  #app{position:relative; z-index:1; height:100%; display:flex; flex-direction:column; max-width:560px; margin:0 auto;}
+  #screens{flex:1; position:relative; overflow:hidden;}
+  .screen{
+    position:absolute; inset:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    padding: calc(var(--safe-top) + 18px) 18px calc(90px + var(--safe-bottom)) 18px;
+    opacity:0; transform:translateY(14px) scale(0.99);
+    pointer-events:none;
+    transition: opacity 0.42s cubic-bezier(.22,1,.36,1), transform 0.42s cubic-bezier(.22,1,.36,1);
+  }
+  .screen.active{opacity:1; transform:translateY(0) scale(1); pointer-events:auto;}
+  .screen::-webkit-scrollbar{display:none;}
+
+  /* ---------- Glass card primitives ---------- */
+  .glass{
+    background:linear-gradient(155deg, rgba(255,255,255,0.07), rgba(255,255,255,0.02));
+    border:1px solid var(--border);
+    border-radius:26px;
+    backdrop-filter:blur(20px);
+    -webkit-backdrop-filter:blur(20px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .glass-tap{transition: transform 0.18s cubic-bezier(.22,1,.36,1), border-color 0.18s;}
+  .glass-tap:active{transform:scale(0.97); border-color:var(--border-hi);}
+
+  /* ---------- Top bar ---------- */
+  .topbar{display:flex; align-items:center; justify-content:space-between; margin-bottom:22px;}
+  .greet-label{font-size:12px; letter-spacing:0.12em; text-transform:uppercase; color:var(--text-dimmer); font-weight:600;}
+  .greet-name{font-size:26px; font-weight:600; margin-top:2px; letter-spacing:-0.02em;}
+  .avatar-badge{
+    width:44px;height:44px;border-radius:16px;
+    background:linear-gradient(145deg,var(--violet),var(--blue));
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700; font-size:15px; color:#0B0B0F;
+    box-shadow:0 4px 18px rgba(91,140,255,0.35);
+  }
+
+  /* ---------- Section labels ---------- */
+  .sec-label{display:flex;align-items:center;gap:8px;margin:26px 0 12px;}
+  .sec-label .dot{width:6px;height:6px;border-radius:50%;background:var(--blue);box-shadow:0 0 10px var(--blue);}
+  .sec-label span{font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:var(--text-dim);font-weight:600;}
+  .sec-label:first-child{margin-top:0;}
+
+  /* ---------- Home: outfit-of-day card ---------- */
+  .hero-card{padding:22px; position:relative; overflow:hidden;}
+  .hero-card::before{
+    content:''; position:absolute; top:-40%; right:-30%; width:220px; height:220px; border-radius:50%;
+    background:radial-gradient(circle, rgba(91,140,255,0.25), transparent 70%); filter:blur(10px);
+  }
+  .hero-top{display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:1;}
+  .hero-title{font-size:20px;font-weight:600;letter-spacing:-0.01em;}
+  .hero-sub{font-size:13px;color:var(--text-dim);margin-top:4px;}
+  .conf-ring{position:relative;width:56px;height:56px;flex-shrink:0;}
+  .conf-ring svg{transform:rotate(-90deg);}
+  .conf-ring .val{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;font-family:'JetBrains Mono',monospace;}
+
+  .outfit-row{display:flex; gap:10px; margin-top:18px; position:relative; z-index:1;}
+  .outfit-piece{
+    flex:1; aspect-ratio:1; border-radius:16px; display:flex; align-items:center; justify-content:center;
+    font-size:26px; background:rgba(255,255,255,0.04); border:1px solid var(--border);
+  }
+  .weather-chip{
+    display:inline-flex; align-items:center; gap:6px; margin-top:16px; padding:8px 14px; border-radius:100px;
+    background:rgba(255,255,255,0.05); border:1px solid var(--border); font-size:12.5px; color:var(--text-dim);
+    position:relative; z-index:1;
+  }
+
+  /* ---------- Stat grid ---------- */
+  .stat-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .stat-card{padding:16px; text-align:left;}
+  .stat-val{font-size:24px; font-weight:700; font-family:'JetBrains Mono',monospace; letter-spacing:-0.02em;}
+  .stat-label{font-size:11.5px; color:var(--text-dim); margin-top:4px; text-transform:uppercase; letter-spacing:0.06em;}
+  .stat-blue .stat-val{color:var(--blue);}
+  .stat-em .stat-val{color:var(--emerald);}
+  .stat-vi .stat-val{color:var(--violet);}
+  .stat-am .stat-val{color:var(--amber);}
+
+  /* ---------- Category rail ---------- */
+  .rail{display:flex; gap:10px; overflow-x:auto; padding:2px 2px 8px; -webkit-overflow-scrolling:touch;}
+  .rail::-webkit-scrollbar{display:none;}
+  .chip{
+    flex-shrink:0; padding:9px 16px; border-radius:100px; font-size:13.5px; font-weight:500;
+    background:rgba(255,255,255,0.04); border:1px solid var(--border); color:var(--text-dim);
+    transition:all 0.2s;
+  }
+  .chip.active{background:var(--text); color:#0B0B0F; border-color:var(--text); font-weight:600;}
+
+  /* ---------- Wardrobe grid ---------- */
+  .wgrid{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px;}
+  .witem{
+    padding:0; overflow:hidden; position:relative; aspect-ratio:0.85;
+    display:flex; flex-direction:column;
+  }
+  .witem img{width:100%; flex:1; object-fit:cover; display:block;}
+  .witem .placeholder-icon{flex:1; display:flex; align-items:center; justify-content:center; font-size:38px; opacity:0.5;}
+  .witem .meta{padding:10px 12px 12px;}
+  .witem .mname{font-size:13px; font-weight:600; cursor:text; border-radius:5px; outline:none;}
+  .witem .mname:focus{background:rgba(255,255,255,0.08); box-shadow:0 0 0 1px var(--border-hi); padding:1px 4px; margin:-1px -4px;}
+  .witem .mtag{font-size:11px; color:var(--text-dim); margin-top:2px;}
+  .witem .del{
+    position:absolute; top:8px; right:8px; width:26px; height:26px; border-radius:50%;
+    background:rgba(0,0,0,0.5); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center;
+    font-size:14px; color:#fff; z-index:2;
+  }
+  .add-tile{
+    border:1.5px dashed var(--border-hi); border-radius:22px; aspect-ratio:0.85;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+    color:var(--text-dim); background:rgba(255,255,255,0.02);
+  }
+  .add-tile .plus{font-size:26px; width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,0.06);display:flex;align-items:center;justify-content:center;}
+  .empty-state{padding:40px 20px; text-align:center; color:var(--text-dim); font-size:13.5px; line-height:1.6;}
+
+  /* ---------- Photo source action sheet ---------- */
+  #photo-sheet-backdrop{
+    position:fixed; inset:0; z-index:60; background:rgba(0,0,0,0.55); backdrop-filter:blur(4px);
+    opacity:0; visibility:hidden; transition:opacity 0.25s ease, visibility 0.25s;
+  }
+  #photo-sheet-backdrop.show{opacity:1; visibility:visible;}
+  #photo-sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:61; max-width:560px; margin:0 auto;
+    padding:10px 14px calc(14px + var(--safe-bottom));
+    transform:translateY(100%); transition:transform 0.32s cubic-bezier(.22,1,.36,1);
+  }
+  #photo-sheet-backdrop.show #photo-sheet{transform:translateY(0);}
+  .sheet-card{padding:8px; border-radius:24px; overflow:hidden;}
+  .sheet-opt{
+    display:flex; align-items:center; gap:14px; width:100%; padding:16px 14px;
+    background:none; border:none; color:var(--text); font-size:15px; font-weight:500; text-align:left;
+    border-radius:16px;
+  }
+  .sheet-opt:active{background:rgba(255,255,255,0.06);}
+  .sheet-opt + .sheet-opt{border-top:1px solid var(--border);}
+  .sheet-opt .sic{font-size:20px; width:26px; text-align:center;}
+  .sheet-cancel{
+    margin-top:8px; width:100%; padding:16px; border-radius:20px; text-align:center;
+    font-size:15px; font-weight:600; color:var(--text);
+  }
+
+  /* ---------- Buttons ---------- */
+  .btn-primary{
+    width:100%; padding:16px; border-radius:18px; border:none; font-size:15px; font-weight:600;
+    background:linear-gradient(135deg,var(--blue),var(--violet)); color:#fff; letter-spacing:-0.01em;
+    box-shadow:0 8px 24px rgba(91,140,255,0.3);
+    transition:transform 0.15s;
+  }
+  .btn-primary:active{transform:scale(0.97);}
+  .btn-primary:disabled{opacity:0.4;}
+  .btn-ghost{
+    padding:14px; border-radius:16px; border:1px solid var(--border-hi); background:rgba(255,255,255,0.03);
+    color:var(--text); font-size:14px; font-weight:500;
+  }
+
+  /* ---------- Occasion picker (generator) ---------- */
+  .occ-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px;}
+  .occ-card{
+    padding:16px; text-align:left; display:flex; flex-direction:column; gap:10px;
+    border:1px solid var(--border);
+  }
+  .occ-card.sel{border-color:var(--blue); background:rgba(91,140,255,0.1);}
+  .occ-emoji{font-size:22px;}
+  .occ-name{font-size:13.5px; font-weight:600;}
+
+  /* ---------- Generating animation ---------- */
+  .gen-loader{display:none; flex-direction:column; align-items:center; padding:50px 20px; gap:18px;}
+  .gen-loader.active{display:flex;}
+  .gen-orb{
+    width:74px;height:74px;border-radius:50%;
+    background:conic-gradient(from 0deg, var(--blue), var(--violet), var(--emerald), var(--blue));
+    animation:spin 1.4s linear infinite;
+    position:relative;
+  }
+  .gen-orb::after{content:'';position:absolute;inset:6px;border-radius:50%;background:var(--bg);}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .gen-text{font-size:13.5px; color:var(--text-dim); text-align:center;}
+
+  /* ---------- Outfit result ---------- */
+  .result-card{padding:22px; margin-top:16px; animation:riseIn 0.5s cubic-bezier(.22,1,.36,1);}
+  @keyframes riseIn{from{opacity:0; transform:translateY(18px);} to{opacity:1; transform:translateY(0);}}
+  .result-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px;}
+  .result-piece{
+    padding:14px; border-radius:16px; background:rgba(255,255,255,0.04); border:1px solid var(--border);
+    display:flex; align-items:center; gap:10px;
+  }
+  .result-piece .ic{font-size:22px;}
+  .result-piece .rp-name{font-size:12.5px; font-weight:600;}
+  .result-piece .rp-role{font-size:10.5px; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.05em;}
+
+  /* ---------- Style DNA screen ---------- */
+  .dna-visual{display:flex; align-items:center; justify-content:center; padding:20px 0 8px;}
+  .helix-wrap{position:relative; width:180px; height:180px;}
+  .helix-ring{position:absolute; border-radius:50%; border:1.5px solid; opacity:0.5; animation:rotateRing linear infinite;}
+  @keyframes rotateRing{to{transform:rotate(360deg);}}
+  .helix-core{
+    position:absolute; inset:0; margin:auto; width:64px;height:64px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #fff, var(--blue) 40%, var(--violet) 100%);
+    display:flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace;
+    font-weight:700; font-size:16px; color:#0B0B0F; box-shadow:0 0 40px rgba(91,140,255,0.5);
+  }
+  .metric-row{display:flex; justify-content:space-between; align-items:center; padding:14px 0; border-bottom:1px solid var(--border);}
+  .metric-row:last-child{border-bottom:none;}
+  .metric-name{font-size:13.5px; font-weight:500;}
+  .metric-bar-wrap{width:96px; height:6px; border-radius:100px; background:rgba(255,255,255,0.06); overflow:hidden;}
+  .metric-bar{height:100%; border-radius:100px; transition:width 1s cubic-bezier(.22,1,.36,1);}
+  .metric-num{font-family:'JetBrains Mono',monospace; font-size:12.5px; color:var(--text-dim); width:34px; text-align:right;}
+  .metric-right{display:flex; align-items:center; gap:10px;}
+
+  /* ---------- Chat screen ---------- */
+  #chat-scroll{display:flex; flex-direction:column; gap:12px; padding-bottom:10px;}
+  .msg{max-width:82%; padding:12px 15px; border-radius:20px; font-size:14px; line-height:1.5; animation:msgIn 0.32s cubic-bezier(.22,1,.36,1);}
+  @keyframes msgIn{from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);}}
+  .msg.ai{align-self:flex-start; background:rgba(255,255,255,0.06); border:1px solid var(--border); border-bottom-left-radius:6px;}
+  .msg.user{align-self:flex-end; background:linear-gradient(135deg,var(--blue),var(--violet)); color:#fff; border-bottom-right-radius:6px;}
+  .typing{align-self:flex-start; display:flex; gap:4px; padding:14px 16px; background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:20px; border-bottom-left-radius:6px;}
+  .typing span{width:6px;height:6px;border-radius:50%;background:var(--text-dim); animation:bounce 1.2s infinite;}
+  .typing span:nth-child(2){animation-delay:0.15s;} .typing span:nth-child(3){animation-delay:0.3s;}
+  @keyframes bounce{0%,60%,100%{transform:translateY(0); opacity:0.5;} 30%{transform:translateY(-4px); opacity:1;}}
+  .quick-replies{display:flex; gap:8px; overflow-x:auto; margin-top:12px; padding-bottom:2px;}
+  .quick-replies::-webkit-scrollbar{display:none;}
+  .qr-chip{flex-shrink:0; padding:9px 14px; border-radius:100px; font-size:12.5px; background:rgba(255,255,255,0.05); border:1px solid var(--border); color:var(--text);}
+
+  .chat-input-bar{
+    position:fixed; left:0; right:0; bottom:var(--nav-h, 70px); z-index:5; max-width:560px; margin:0 auto;
+    padding:10px 14px 14px; display:none; gap:8px;
+    background:linear-gradient(to top, var(--bg) 60%, transparent);
+  }
+  .chat-input-bar.active{display:flex;}
+  .chat-input-bar input{
+    flex:1; padding:13px 16px; border-radius:100px; border:1px solid var(--border-hi);
+    background:rgba(255,255,255,0.06); color:var(--text); font-size:14px; outline:none;
+  }
+  .chat-send{width:44px;height:44px;border-radius:50%; border:none; background:linear-gradient(135deg,var(--blue),var(--violet)); color:#fff; font-size:16px; flex-shrink:0;}
+
+  /* ---------- Bottom nav ---------- */
+  #nav{
+    position:relative; z-index:2; display:flex; justify-content:space-around; align-items:center;
+    padding:10px 8px calc(10px + var(--safe-bottom));
+    background:rgba(11,11,15,0.75); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+    border-top:1px solid var(--border);
+  }
+  .navbtn{
+    display:flex; flex-direction:column; align-items:center; gap:4px; padding:6px 10px; border-radius:14px;
+    color:var(--text-dimmer); font-size:10px; font-weight:600; letter-spacing:0.02em; transition:color 0.2s;
+    background:none; border:none;
+  }
+  .navbtn .nic{font-size:20px; transition:transform 0.25s cubic-bezier(.22,1,.36,1);}
+  .navbtn.active{color:var(--text);}
+  .navbtn.active .nic{transform:translateY(-2px) scale(1.08);}
+
+  /* ---------- Splash ---------- */
+  #splash{
+    position:fixed; inset:0; z-index:50; background:var(--bg); display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:18px; transition:opacity 0.6s ease, visibility 0.6s;
+  }
+  #splash.hide{opacity:0; visibility:hidden; pointer-events:none;}
+  .splash-mark{
+    width:76px;height:76px;border-radius:24px; background:linear-gradient(145deg,var(--blue),var(--violet));
+    display:flex; align-items:center; justify-content:center; font-size:30px; font-weight:700;
+    box-shadow:0 12px 40px rgba(91,140,255,0.4); animation:splashPulse 1.8s ease-in-out infinite;
+  }
+  @keyframes splashPulse{0%,100%{transform:scale(1);} 50%{transform:scale(1.06);}}
+  .splash-word{font-size:22px; font-weight:600; letter-spacing:-0.02em;}
+  .splash-sub{font-size:12px; color:var(--text-dim); letter-spacing:0.15em; text-transform:uppercase;}
+
+  input[type=file]{display:none;}
+</style>
+</head>
+<body>
+
+<div id="ambient">
+  <div class="blob b1"></div>
+  <div class="blob b2"></div>
+  <div class="blob b3"></div>
+  <div class="grain"></div>
+</div>
+
+<div id="splash">
+  <div class="splash-mark">WX</div>
+  <div class="splash-word">WardrobeX</div>
+  <div class="splash-sub">Calibrating Style DNA</div>
+</div>
+
+<div id="app">
+  <div id="screens">
+
+    <!-- HOME -->
+    <section class="screen" id="screen-home">
+      <div class="topbar">
+        <div>
+          <div class="greet-label" id="greet-time">Good evening</div>
+          <div class="greet-name">Hey, stylish 👋</div>
+        </div>
+        <div class="avatar-badge">YOU</div>
+      </div>
+
+      <div class="glass hero-card glass-tap" onclick="go('generate')">
+        <div class="hero-top">
+          <div>
+            <div class="hero-title">Today's Fit</div>
+            <div class="hero-sub" id="home-outfit-sub">Tap to generate your look</div>
+          </div>
+          <div class="conf-ring">
+            <svg width="56" height="56">
+              <circle cx="28" cy="28" r="24" stroke="rgba(255,255,255,0.08)" stroke-width="5" fill="none"/>
+              <circle id="home-ring" cx="28" cy="28" r="24" stroke="#5B8CFF" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="151" stroke-dashoffset="151"/>
+            </svg>
+            <div class="val" id="home-ring-val">--</div>
+          </div>
+        </div>
+        <div class="outfit-row" id="home-outfit-row">
+          <div class="outfit-piece">👕</div>
+          <div class="outfit-piece">👖</div>
+          <div class="outfit-piece">👟</div>
+          <div class="outfit-piece">⌚</div>
+        </div>
+        <div class="weather-chip">☁️ <span id="weather-text">Loading weather-aware picks…</span></div>
+      </div>
+
+      <div class="sec-label"><div class="dot"></div><span>Wardrobe Pulse</span></div>
+      <div class="stat-grid">
+        <div class="glass stat-card stat-blue">
+          <div class="stat-val" id="stat-items">0</div>
+          <div class="stat-label">Items Logged</div>
+        </div>
+        <div class="glass stat-card stat-em">
+          <div class="stat-val" id="stat-utilization">0%</div>
+          <div class="stat-label">Utilization</div>
+        </div>
+        <div class="glass stat-card stat-vi">
+          <div class="stat-val" id="stat-iq">--</div>
+          <div class="stat-label">Fashion IQ</div>
+        </div>
+        <div class="glass stat-card stat-am">
+          <div class="stat-val" id="stat-outfits">0</div>
+          <div class="stat-label">Outfits Made</div>
+        </div>
+      </div>
+
+      <div class="sec-label"><div class="dot" style="background:var(--emerald); box-shadow:0 0 10px var(--emerald)"></div><span>Quick Actions</span></div>
+      <div style="display:flex; gap:10px;">
+        <button class="glass glass-tap btn-ghost" style="flex:1" onclick="go('wardrobe'); setTimeout(triggerUpload,300)">＋ Add Piece</button>
+        <button class="glass glass-tap btn-ghost" style="flex:1" onclick="go('chat')">💬 Ask Stylist</button>
+      </div>
+    </section>
+
+    <!-- WARDROBE -->
+    <section class="screen" id="screen-wardrobe">
+      <div class="topbar">
+        <div>
+          <div class="greet-label">Digital Closet</div>
+          <div class="greet-name">Your Wardrobe</div>
+        </div>
+      </div>
+      <div class="rail" id="cat-rail"></div>
+      <div class="wgrid" id="wardrobe-grid"></div>
+      <input type="file" id="file-input-camera" accept="image/*">
+      <input type="file" id="file-input-gallery" accept="image/*">
+    </section>
+
+    <!-- Photo source picker -->
+    <div id="photo-sheet-backdrop" onclick="if(event.target===this) closePhotoSheet()">
+      <div id="photo-sheet">
+        <div class="glass sheet-card">
+          <button class="sheet-opt" onclick="pickFromCamera()"><span class="sic">📷</span> Take Photo</button>
+          <button class="sheet-opt" onclick="pickFromGallery()"><span class="sic">🖼️</span> Choose from Gallery</button>
+          <button class="sheet-opt" onclick="closePhotoSheet(); addItem(null)"><span class="sic">✨</span> Generate Demo Piece</button>
+        </div>
+        <button class="glass sheet-cancel" onclick="closePhotoSheet()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- GENERATE -->
+    <section class="screen" id="screen-generate">
+      <div class="topbar">
+        <div>
+          <div class="greet-label">AI Outfit Generator</div>
+          <div class="greet-name">Where to today?</div>
+        </div>
+      </div>
+      <div class="occ-grid" id="occ-grid"></div>
+      <button class="btn-primary" style="margin-top:20px" id="gen-btn" onclick="generateOutfit()">Generate Outfit ✨</button>
+
+      <div class="gen-loader" id="gen-loader">
+        <div class="gen-orb"></div>
+        <div class="gen-text" id="gen-loader-text">Analyzing color harmony…</div>
+      </div>
+
+      <div id="gen-result"></div>
+    </section>
+
+    <!-- STYLE DNA -->
+    <section class="screen" id="screen-dna">
+      <div class="topbar">
+        <div>
+          <div class="greet-label">AI Style DNA</div>
+          <div class="greet-name">Your Fashion Genome</div>
+        </div>
+      </div>
+
+      <div class="dna-visual">
+        <div class="helix-wrap">
+          <div class="helix-ring" style="inset:0; border-color:var(--blue); animation-duration:7s;"></div>
+          <div class="helix-ring" style="inset:18px; border-color:var(--violet); animation-duration:5s; animation-direction:reverse;"></div>
+          <div class="helix-ring" style="inset:36px; border-color:var(--emerald); animation-duration:9s;"></div>
+          <div class="helix-core" id="dna-score">--</div>
+        </div>
+      </div>
+      <div style="text-align:center; color:var(--text-dim); font-size:12.5px; margin-top:-4px;">Overall Style DNA Score</div>
+
+      <div class="glass" style="padding:8px 18px; margin-top:22px;">
+        <div class="metric-row">
+          <div class="metric-name">Color Harmony</div>
+          <div class="metric-right"><div class="metric-bar-wrap"><div class="metric-bar" id="m-color" style="width:0%; background:var(--blue);"></div></div><div class="metric-num" id="mn-color">0</div></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Wardrobe Utilization</div>
+          <div class="metric-right"><div class="metric-bar-wrap"><div class="metric-bar" id="m-util" style="width:0%; background:var(--emerald);"></div></div><div class="metric-num" id="mn-util">0</div></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Occasion Matching</div>
+          <div class="metric-right"><div class="metric-bar-wrap"><div class="metric-bar" id="m-occ" style="width:0%; background:var(--violet);"></div></div><div class="metric-num" id="mn-occ">0</div></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Style Consistency</div>
+          <div class="metric-right"><div class="metric-bar-wrap"><div class="metric-bar" id="m-cons" style="width:0%; background:var(--amber);"></div></div><div class="metric-num" id="mn-cons">0</div></div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-name">Confidence Score</div>
+          <div class="metric-right"><div class="metric-bar-wrap"><div class="metric-bar" id="m-conf" style="width:0%; background:var(--blue);"></div></div><div class="metric-num" id="mn-conf">0</div></div>
+        </div>
+      </div>
+
+      <div class="sec-label"><div class="dot"></div><span>Evolution Timeline</span></div>
+      <div class="glass" style="padding:16px; font-size:12.5px; color:var(--text-dim); line-height:1.7;" id="dna-timeline">
+        Your Style DNA grows as you log pieces and generate outfits. Add a few items to see it come alive.
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="screen" id="screen-chat">
+      <div class="topbar">
+        <div>
+          <div class="greet-label">AI Stylist</div>
+          <div class="greet-name">Chat with Ava</div>
+        </div>
+      </div>
+      <div id="chat-scroll"></div>
+      <div class="quick-replies" id="quick-replies"></div>
+    </section>
+
+  </div>
+
+  <div class="chat-input-bar" id="chat-input-bar">
+    <input type="text" id="chat-input" placeholder="Ask Ava anything…" autocomplete="off">
+    <button class="chat-send" onclick="sendChat()">➤</button>
+  </div>
+
+  <nav id="nav">
+    <button class="navbtn active" data-screen="home" onclick="go('home')"><div class="nic">🏠</div>Home</button>
+    <button class="navbtn" data-screen="wardrobe" onclick="go('wardrobe')"><div class="nic">👗</div>Closet</button>
+    <button class="navbtn" data-screen="generate" onclick="go('generate')"><div class="nic">✨</div>Generate</button>
+    <button class="navbtn" data-screen="dna" onclick="go('dna')"><div class="nic">🧬</div>Style DNA</button>
+    <button class="navbtn" data-screen="chat" onclick="go('chat')"><div class="nic">💬</div>Stylist</button>
+  </nav>
+</div>
+
+<script>
+/* ============ STATE ============ */
+let wardrobe = [];
+let outfitsGenerated = 0;
+let currentCategory = 'All';
+let selectedOccasion = null;
+let chatHistory = [];
+
+const CATEGORIES = ['All','Tops','Bottoms','Shoes','Outerwear','Accessories'];
+const CATEGORY_ICON = {Tops:'👕', Bottoms:'👖', Shoes:'👟', Outerwear:'🧥', Accessories:'⌚'};
+const COLORS = ['Midnight Navy','Off-White','Charcoal','Olive','Sand Beige','Rust Orange','Slate Grey','Deep Burgundy','Ink Black'];
+
+const OCCASIONS = [
+  {id:'office', name:'Office', emoji:'💼'},
+  {id:'date', name:'Date Night', emoji:'🌆'},
+  {id:'party', name:'Party', emoji:'🎉'},
+  {id:'travel', name:'Travel', emoji:'✈️'},
+  {id:'gym', name:'Gym', emoji:'🏋️'},
+  {id:'interview', name:'Interview', emoji:'🎯'},
+];
+
+/* ============ INIT ============ */
+window.addEventListener('load', async () => {
+  setGreeting();
+  await loadWardrobe();
+  renderCategoryRail();
+  renderWardrobeGrid();
+  renderOccasions();
+  updateStats();
+  primeChat();
+  fetchWeatherLine();
+  setTimeout(()=> document.getElementById('splash').classList.add('hide'), 1200);
+});
+
+function setGreeting(){
+  const h = new Date().getHours();
+  const label = h<12 ? 'Good morning' : h<18 ? 'Good afternoon' : 'Good evening';
+  document.getElementById('greet-time').textContent = label;
+}
+
+function fetchWeatherLine(){
+  const lines = ['22°C, partly cloudy — light layers recommended','19°C, breezy — a jacket will earn its keep','27°C, clear skies — breathable fabrics today','16°C, chance of rain — pack something water-resistant'];
+  document.getElementById('weather-text').textContent = lines[Math.floor(Math.random()*lines.length)];
+}
+
+/* ============ STORAGE ============ */
+/* Uses the Claude artifact cloud storage (window.storage) when this page is
+   running inside a Claude.ai artifact panel. When opened as a plain HTML
+   file in a normal browser (double-clicked, downloaded, etc.) window.storage
+   doesn't exist, so we fall back to the browser's own localStorage — that's
+   what makes data survive a refresh when you're testing it outside Claude.ai. */
+const hasCloudStorage = (typeof window.storage !== 'undefined') && window.storage && typeof window.storage.get === 'function';
+
+const localFallback = (function(){
+  let dbPromise = null;
+  const mem = {}; // last-resort in-memory store if both IndexedDB and localStorage are blocked
+
+  function openDB(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise((resolve, reject)=>{
+      if(!('indexedDB' in window)){ reject(new Error('no indexedDB')); return; }
+      const req = indexedDB.open('wardrobex_db', 1);
+      req.onupgradeneeded = ()=> req.result.createObjectStore('kv');
+      req.onsuccess = ()=> resolve(req.result);
+      req.onerror = ()=> reject(req.error);
+      req.onblocked = ()=> reject(new Error('indexedDB blocked'));
+    });
+    return dbPromise;
+  }
+  function idbGet(key){
+    return openDB().then(db => new Promise((resolve, reject)=>{
+      const tx = db.transaction('kv', 'readonly');
+      const req = tx.objectStore('kv').get(key);
+      req.onsuccess = ()=> resolve(req.result);
+      req.onerror = ()=> reject(req.error);
+    }));
+  }
+  function idbSet(key, value){
+    return openDB().then(db => new Promise((resolve, reject)=>{
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put(value, key);
+      tx.oncomplete = ()=> resolve();
+      tx.onerror = ()=> reject(tx.error);
+    }));
+  }
+  function idbDelete(key){
+    return openDB().then(db => new Promise((resolve, reject)=>{
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').delete(key);
+      tx.oncomplete = ()=> resolve();
+      tx.onerror = ()=> reject(tx.error);
+    }));
+  }
+
+  return {
+    // IndexedDB first (handles large image data well); falls back to
+    // localStorage, then to an in-memory object, in case a sandboxed
+    // iframe (e.g. Google Sites' embed) blocks one or more of these.
+    async get(key){
+      try{
+        const value = await idbGet(key);
+        return value !== undefined ? {key, value, shared:false} : null;
+      }catch(e){
+        try{
+          const v = localStorage.getItem(key);
+          return v !== null ? {key, value:v, shared:false} : null;
+        }catch(e2){
+          return mem[key] !== undefined ? {key, value:mem[key], shared:false} : null;
+        }
+      }
+    },
+    async set(key, value){
+      try{
+        await idbSet(key, value);
+        return {key, value, shared:false};
+      }catch(e){
+        try{
+          localStorage.setItem(key, value);
+          return {key, value, shared:false};
+        }catch(e2){
+          mem[key] = value;
+          return {key, value, shared:false};
+        }
+      }
+    },
+    async delete(key){
+      try{
+        await idbDelete(key);
+        return {key, deleted:true, shared:false};
+      }catch(e){
+        try{ localStorage.removeItem(key); }catch(e2){ delete mem[key]; }
+        return {key, deleted:true, shared:false};
+      }
+    }
+  };
+})();
+
+const storage = hasCloudStorage ? window.storage : localFallback;
+
+async function loadWardrobe(){
+  try{
+    const res = await storage.get('wardrobe:items');
+    if(res && res.value) wardrobe = JSON.parse(res.value);
+  }catch(e){ wardrobe = []; }
+  try{
+    const res2 = await storage.get('wardrobe:outfitCount');
+    if(res2 && res2.value) outfitsGenerated = parseInt(res2.value) || 0;
+  }catch(e){ outfitsGenerated = 0; }
+}
+async function saveWardrobe(){
+  try{ await storage.set('wardrobe:items', JSON.stringify(wardrobe)); }catch(e){}
+}
+async function saveOutfitCount(){
+  try{ await storage.set('wardrobe:outfitCount', String(outfitsGenerated)); }catch(e){}
+}
+
+/* ============ NAVIGATION ============ */
+function syncNavHeight(){
+  const nav = document.getElementById('nav');
+  if(nav) document.documentElement.style.setProperty('--nav-h', nav.offsetHeight + 'px');
+}
+window.addEventListener('resize', syncNavHeight);
+window.addEventListener('load', syncNavHeight);
+syncNavHeight();
+
+function go(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-'+name).classList.add('active');
+  document.querySelectorAll('.navbtn').forEach(b=>b.classList.toggle('active', b.dataset.screen===name));
+  document.getElementById('chat-input-bar').classList.toggle('active', name==='chat');
+  if(name==='dna') animateDNA();
+}
+go('home');
+
+/* ============ WARDROBE ============ */
+function renderCategoryRail(){
+  const rail = document.getElementById('cat-rail');
+  rail.innerHTML = '';
+  CATEGORIES.forEach(cat=>{
+    const chip = document.createElement('button');
+    chip.className = 'chip' + (cat===currentCategory ? ' active':'');
+    chip.textContent = cat;
+    chip.onclick = ()=>{ currentCategory = cat; renderCategoryRail(); renderWardrobeGrid(); };
+    rail.appendChild(chip);
+  });
+}
+
+function renderWardrobeGrid(){
+  const grid = document.getElementById('wardrobe-grid');
+  grid.innerHTML = '';
+
+  const addTile = document.createElement('div');
+  addTile.className = 'add-tile';
+  addTile.onclick = triggerUpload;
+  addTile.innerHTML = `<div class="plus">＋</div><div style="font-size:12.5px;">Add Piece</div>`;
+  grid.appendChild(addTile);
+
+  const filtered = currentCategory==='All' ? wardrobe : wardrobe.filter(w=>w.category===currentCategory);
+  filtered.slice().reverse().forEach(item=>{
+    const el = document.createElement('div');
+    el.className = 'glass witem glass-tap';
+    el.innerHTML = `
+      <div class="del" onclick="event.stopPropagation(); deleteItem('${item.id}')">✕</div>
+      ${item.img ? `<img src="${item.img}">` : `<div class="placeholder-icon">${CATEGORY_ICON[item.category]||'👔'}</div>`}
+      <div class="meta">
+        <div class="mname" contenteditable="true" spellcheck="false"
+             onclick="event.stopPropagation()"
+             onblur="renameItem('${item.id}', this)"
+             onkeydown="handleNameKey(event, this)">${item.name}</div>
+        <div class="mtag">${item.color} · ${item.category}</div>
+      </div>
+    `;
+    grid.appendChild(el);
+  });
+
+  if(wardrobe.length===0){
+    const empty = document.createElement('div');
+    empty.style.gridColumn = '1 / -1';
+    empty.className = 'empty-state';
+    empty.textContent = 'Your closet is empty. Add a photo of a real item, or tap "Add Piece" to let the AI generate a demo piece instantly.';
+    grid.appendChild(empty);
+  }
+}
+
+function triggerUpload(){
+  document.getElementById('photo-sheet-backdrop').classList.add('show');
+}
+function closePhotoSheet(){
+  document.getElementById('photo-sheet-backdrop').classList.remove('show');
+}
+function pickFromCamera(){
+  closePhotoSheet();
+  document.getElementById('file-input-camera').click();
+}
+function pickFromGallery(){
+  closePhotoSheet();
+  document.getElementById('file-input-gallery').click();
+}
+function handlePhotoFile(e){
+  const file = e.target.files[0];
+  if(file){
+    resizeImageFile(file, 1000, 0.75)
+      .then(dataUrl => addItem(dataUrl))
+      .catch(err => {
+        console.error('Image processing failed:', err);
+        alert('That photo could not be processed (it may be too large for your browser to handle). Try a smaller photo or a different image.');
+      });
+  }
+  e.target.value = '';
+}
+document.getElementById('file-input-camera').addEventListener('change', handlePhotoFile);
+document.getElementById('file-input-gallery').addEventListener('change', handlePhotoFile);
+
+// Resizes/compresses a photo before it's stored. Uses createImageBitmap's
+// native resize-on-decode when available — this lets the browser decode
+// the image ALREADY downscaled, instead of decoding the full-resolution
+// original (often 12MP+ on modern phones) into memory first. That full
+// decode is what triggers "low memory" canvas errors on iOS Safari.
+// Falls back to the plain Image+canvas approach on older browsers.
+async function resizeImageFile(file, maxDim, quality){
+  // First, get the image's natural dimensions cheaply (no full raster decode).
+  const dims = await getImageDimensions(file);
+  let { width, height } = dims;
+  if(width > height){
+    if(width > maxDim){ height = Math.round(height * (maxDim / width)); width = maxDim; }
+  } else {
+    if(height > maxDim){ width = Math.round(width * (maxDim / height)); height = maxDim; }
+  }
+
+  if('createImageBitmap' in window){
+    try{
+      const bitmap = await createImageBitmap(file, {
+        resizeWidth: width,
+        resizeHeight: height,
+        resizeQuality: 'medium'
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close && bitmap.close();
+      const dataUrl = canvas.toDataURL('image/jpeg', quality);
+      canvas.width = 0; canvas.height = 0; // release backing store promptly
+      return dataUrl;
+    }catch(err){
+      console.warn('createImageBitmap resize failed, falling back:', err);
+      // fall through to legacy path below
+    }
+  }
+
+  // Legacy fallback (older browsers without createImageBitmap resize support)
+  return new Promise((resolve, reject)=>{
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      try{
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        canvas.width = 0; canvas.height = 0;
+        resolve(dataUrl);
+      }catch(err){
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Failed to load image'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+// Reads just the intrinsic width/height of an image file without a full
+// canvas rasterization step.
+function getImageDimensions(file){
+  return new Promise((resolve, reject)=>{
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error('Failed to read image dimensions'));
+    };
+    img.src = objectUrl;
+  });
+}
+
+function addItem(imgData){
+  const cats = ['Tops','Bottoms','Shoes','Outerwear','Accessories'];
+  const category = cats[Math.floor(Math.random()*cats.length)];
+  const color = COLORS[Math.floor(Math.random()*COLORS.length)];
+  const names = {
+    Tops:['Cotton Tee','Oxford Shirt','Knit Polo'], Bottoms:['Tapered Chino','Slim Denim','Tailored Trouser'],
+    Shoes:['Leather Sneaker','Suede Loafer','Runner'], Outerwear:['Bomber Jacket','Wool Overcoat','Denim Jacket'],
+    Accessories:['Steel Watch','Leather Belt','Canvas Cap']
+  };
+  const name = names[category][Math.floor(Math.random()*names[category].length)];
+  const item = {id: 'it_'+Date.now()+Math.floor(Math.random()*999), name, category, color, img: imgData};
+  wardrobe.push(item);
+  saveWardrobe();
+  renderWardrobeGrid();
+  updateStats();
+}
+
+function deleteItem(id){
+  wardrobe = wardrobe.filter(w=>w.id!==id);
+  saveWardrobe();
+  renderWardrobeGrid();
+  updateStats();
+}
+
+function renameItem(id, el){
+  const item = wardrobe.find(w=>w.id===id);
+  if(!item) return;
+  const newName = el.textContent.trim();
+  if(newName && newName !== item.name){
+    item.name = newName;
+    saveWardrobe();
+  } else {
+    el.textContent = item.name; // revert on empty/unchanged
+  }
+}
+
+function handleNameKey(e, el){
+  if(e.key === 'Enter'){
+    e.preventDefault();
+    el.blur();
+  }
+}
+
+/* ============ STATS ============ */
+function updateStats(){
+  document.getElementById('stat-items').textContent = wardrobe.length;
+  const util = wardrobe.length ? Math.min(94, 30 + wardrobe.length*6) : 0;
+  document.getElementById('stat-utilization').textContent = util + '%';
+  const iq = wardrobe.length ? Math.min(99, 55 + wardrobe.length*3) : '--';
+  document.getElementById('stat-iq').textContent = iq;
+  document.getElementById('stat-outfits').textContent = outfitsGenerated;
+}
+
+/* ============ OUTFIT GENERATOR ============ */
+function renderOccasions(){
+  const grid = document.getElementById('occ-grid');
+  grid.innerHTML = '';
+  OCCASIONS.forEach(occ=>{
+    const el = document.createElement('div');
+    el.className = 'glass occ-card glass-tap' + (selectedOccasion===occ.id ? ' sel':'');
+    el.innerHTML = `<div class="occ-emoji">${occ.emoji}</div><div class="occ-name">${occ.name}</div>`;
+    el.onclick = ()=>{ selectedOccasion = occ.id; renderOccasions(); };
+    grid.appendChild(el);
+  });
+}
+
+function pickPiece(category){
+  const pool = wardrobe.filter(w=>w.category===category);
+  if(pool.length) return pool[Math.floor(Math.random()*pool.length)];
+  const fallbackIcons = {Tops:'👕', Bottoms:'👖', Shoes:'👟', Outerwear:'🧥', Accessories:'⌚'};
+  const fallbackNames = {Tops:'Crisp White Shirt', Bottoms:'Tailored Chino', Shoes:'Minimal Sneaker', Outerwear:'Light Layer', Accessories:'Steel Watch'};
+  return {name: fallbackNames[category], category, color: COLORS[Math.floor(Math.random()*COLORS.length)], img:null, icon: fallbackIcons[category]};
+}
+
+async function generateOutfit(){
+  if(!selectedOccasion){ selectedOccasion='office'; renderOccasions(); }
+  const btn = document.getElementById('gen-btn');
+  const loader = document.getElementById('gen-loader');
+  const resultEl = document.getElementById('gen-result');
+  resultEl.innerHTML = '';
+  btn.style.display = 'none';
+  loader.classList.add('active');
+
+  const steps = ['Scanning your closet…','Analyzing color harmony…','Matching weather conditions…','Scoring confidence…'];
+  const textEl = document.getElementById('gen-loader-text');
+  let i=0;
+  const iv = setInterval(()=>{ textEl.textContent = steps[i%steps.length]; i++; }, 550);
+
+  await new Promise(r=>setTimeout(r, 2200));
+  clearInterval(iv);
+  loader.classList.remove('active');
+  btn.style.display='block';
+
+  const top = pickPiece('Tops'), bottom = pickPiece('Bottoms'), shoes = pickPiece('Shoes'), acc = pickPiece('Accessories');
+  const confidence = 78 + Math.floor(Math.random()*19);
+
+  outfitsGenerated++;
+  saveOutfitCount();
+  updateStats();
+
+  const occName = OCCASIONS.find(o=>o.id===selectedOccasion).name;
+
+  resultEl.innerHTML = `
+    <div class="glass result-card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-dim);">${occName}</div>
+          <div style="font-size:18px; font-weight:600; margin-top:2px;">Your AI-Curated Look</div>
+        </div>
+        <div class="mono" style="color:var(--emerald); font-size:20px; font-weight:700;">${confidence}%</div>
+      </div>
+      <div class="result-grid">
+        ${[['Top',top],['Bottom',bottom],['Shoes',shoes],['Accessory',acc]].map(([role,p])=>`
+          <div class="result-piece">
+            <div class="ic">${p.img ? '' : (p.icon || CATEGORY_ICON[p.category] || '👔')}</div>
+            ${p.img ? `<img src="${p.img}" style="width:34px;height:34px;border-radius:8px;object-fit:cover;">` : ''}
+            <div>
+              <div class="rp-name">${p.name}</div>
+              <div class="rp-role">${role} · ${p.color}</div>
+            </div>
+          </div>`).join('')}
+      </div>
+      <div style="margin-top:16px; font-size:12.5px; color:var(--text-dim); line-height:1.6;">
+        Ava's take: This palette leans on tonal neutrals for versatility, with one accent piece to keep it from feeling flat — a safe, sharp choice for ${occName.toLowerCase()}.
+      </div>
+    </div>
+  `;
+
+  document.getElementById('home-outfit-sub').textContent = `${occName} look · ${confidence}% match`;
+  const ring = document.getElementById('home-ring');
+  const circumference = 151;
+  ring.style.strokeDashoffset = circumference - (circumference*confidence/100);
+  document.getElementById('home-ring-val').textContent = confidence+'%';
+}
+
+/* ============ STYLE DNA ============ */
+let dnaAnimated = false;
+function animateDNA(){
+  const n = wardrobe.length;
+  const metrics = {
+    color: Math.min(97, 40 + n*5 + Math.floor(Math.random()*6)),
+    util: Math.min(95, 25 + n*6),
+    occ: Math.min(96, 45 + n*4 + Math.floor(Math.random()*8)),
+    cons: Math.min(94, 38 + n*5),
+    conf: Math.min(98, 50 + n*4 + Math.floor(Math.random()*6)),
+  };
+  const overall = Math.round((metrics.color+metrics.util+metrics.occ+metrics.cons+metrics.conf)/5);
+
+  setTimeout(()=>{
+    document.getElementById('dna-score').textContent = n? overall : '--';
+    ['color','util','occ','cons','conf'].forEach(k=>{
+      const val = n ? metrics[k] : 0;
+      document.getElementById('m-'+k).style.width = val+'%';
+      document.getElementById('mn-'+k).textContent = val;
+    });
+    const tEl = document.getElementById('dna-timeline');
+    if(n===0){
+      tEl.textContent = 'Your Style DNA grows as you log pieces and generate outfits. Add a few items to see it come alive.';
+    } else if(n<5){
+      tEl.textContent = `Early signal detected. With ${n} piece${n===1?'':'s'} logged, Ava is starting to spot patterns in your palette. Keep adding items for sharper recommendations.`;
+    } else {
+      tEl.textContent = `Strong signal. Across ${n} pieces and ${outfitsGenerated} generated outfit${outfitsGenerated===1?'':'s'}, your style leans toward tonal neutrals with confident accent pieces. Ava's recommendations are now well-calibrated to you.`;
+    }
+  }, 150);
+}
+
+/* ============ CHAT ============ */
+const QUICK_REPLIES = ["What should I wear today?","I have an interview tomorrow","Suggest a perfume","Do these shoes match?"];
+
+function primeChat(){
+  chatHistory = [{role:'ai', text:"Hey — I'm Ava, your AI stylist. I look at your wardrobe, the weather, and where you're headed to put outfits together. What's the occasion?"}];
+  renderChat();
+  renderQuickReplies();
+  document.getElementById('chat-input').addEventListener('keydown', e=>{ if(e.key==='Enter') sendChat(); });
+}
+
+function renderQuickReplies(){
+  const wrap = document.getElementById('quick-replies');
+  wrap.innerHTML = '';
+  QUICK_REPLIES.forEach(q=>{
+    const chip = document.createElement('button');
+    chip.className='qr-chip';
+    chip.textContent = q;
+    chip.onclick = ()=>{ document.getElementById('chat-input').value=q; sendChat(); };
+    wrap.appendChild(chip);
+  });
+}
+
+function renderChat(){
+  const scroll = document.getElementById('chat-scroll');
+  scroll.innerHTML = chatHistory.map(m=>`<div class="msg ${m.role==='ai'?'ai':'user'}">${m.text}</div>`).join('');
+  const screen = document.getElementById('screen-chat');
+  requestAnimationFrame(()=> screen.scrollTop = screen.scrollHeight);
+}
+
+function aiReply(userText){
+  const t = userText.toLowerCase();
+  const n = wardrobe.length;
+  if(t.includes('interview')){
+    return "For an interview, go tonal and low-risk: a crisp button-up, tailored trousers, and leather shoes in a single neutral family — navy or charcoal reads as prepared without trying too hard. Want me to generate that exact outfit?";
+  }
+  if(t.includes('perfume') || t.includes('fragrance')){
+    return "Since it's a warmer day, I'd lean toward something citrus or aromatic with moderate projection — it'll hold up without overwhelming an indoor space. Save this preference and I'll factor it into future outfit picks.";
+  }
+  if(t.includes('match') || t.includes('shoes')){
+    return n ? "Pull up the two pieces in your Closet tab and I'll compare undertones — generally, matching the metal or leather warmth of your shoes to your belt keeps things cohesive." : "Add a couple of shoes to your Closet first — once they're logged I can compare undertones and give you a real match score.";
+  }
+  if(t.includes('wear today') || t.includes('what should i wear')){
+    return "Based on today's weather and your recent picks, I'd suggest layering — head to the Generate tab and pick an occasion, and I'll build the full look with a confidence score.";
+  }
+  if(t.includes('taller')){
+    return "Vertical lines help — try a slightly higher-waisted trouser, monochrome tops-to-shoes, and avoid heavy cuffs or oversized cargo pockets that break up the silhouette.";
+  }
+  if(t.includes('color') && t.includes('skin')){
+    return "Warmer undertones usually pop in olive, rust, and cream; cooler undertones read cleaner in navy, slate, and true white. Tell me your undertone and I'll tailor future picks to it.";
+  }
+  const fallback = [
+    "Good question — tell me the occasion and I'll build a full outfit with a confidence score.",
+    `Noted. With ${n} piece${n===1?'':'s'} in your closet so far, I can already start spotting your palette — head to Style DNA to see the read.`,
+    "I'll factor that in. Want me to generate an outfit around it right now?"
+  ];
+  return fallback[Math.floor(Math.random()*fallback.length)];
+}
+
+function sendChat(){
+  const input = document.getElementById('chat-input');
+  const text = input.value.trim();
+  if(!text) return;
+  chatHistory.push({role:'user', text});
+  renderChat();
+  input.value='';
+
+  const scroll = document.getElementById('chat-scroll');
+  const typing = document.createElement('div');
+  typing.className='typing';
+  typing.innerHTML='<span></span><span></span><span></span>';
+  scroll.appendChild(typing);
+  const screen = document.getElementById('screen-chat');
+  requestAnimationFrame(()=> screen.scrollTop = screen.scrollHeight);
+
+  setTimeout(()=>{
+    typing.remove();
+    chatHistory.push({role:'ai', text: aiReply(text)});
+    renderChat();
+  }, 900 + Math.random()*500);
+}
+</script>
+</body>
+</html>
